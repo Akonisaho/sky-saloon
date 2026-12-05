@@ -58,7 +58,7 @@ export function SetupForm() {
         <PasswordField name="confirm" label="Repeat password" autoComplete="new-password" minLength={10} />
         <Hint />
         <PasswordField name="code" label="Setup code" autoComplete="off" />
-        <p className="text-xs text-plum/60">The setup code is the <code>ADMIN_SETUP_CODE</code> line in your <code>.env.local</code> file.</p>
+        <p className="text-xs text-plum/60">Enter the setup code you were given. You only need it once.</p>
       </Shell>
     </form>
   );
