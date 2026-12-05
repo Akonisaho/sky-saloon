@@ -44,6 +44,12 @@ async function send(original: Mail): Promise<boolean> {
 
 // Email clients ignore web fonts and most CSS, so this is built from inline styles and a table layout.
 // Georgia italic stands in for the site's script/serif headings.
+// Email apps load images from the internet, so the logo needs a public address. On localhost nothing outside
+// this PC can reach it, so until the site is deployed we fall back to the copy on GitHub.
+const logoUrl = /localhost|127\.0\.0\.1/.test(site.url)
+  ? "https://raw.githubusercontent.com/Akonisaho/sky-saloon/main/public/images/email-logo.png"
+  : `${site.url}/images/email-logo.png`;
+
 const SERIF = "Georgia,'Times New Roman',serif";
 const SANS = "Arial,Helvetica,sans-serif";
 
@@ -53,7 +59,7 @@ const layout = (title: string, body: string, preheader = "") => `<!doctype html>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffeef6"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
   <tr><td align="center" style="background:#ff4f9a;background-image:linear-gradient(135deg,#ff7eb6,#ff4f9a);border-radius:24px 24px 0 0;padding:28px 20px 24px">
-    <img src="${esc(site.url)}/images/sky-saloon-logo.png" width="64" height="64" alt="" style="border-radius:50%;border:3px solid #fff;display:block;margin:0 auto 10px">
+    <img src="${esc(logoUrl)}" width="64" height="64" alt="" style="border-radius:50%;border:3px solid #fff;display:block;margin:0 auto 10px">
     <div style="font-family:${SERIF};font-style:italic;font-size:36px;line-height:1.1;color:#fff">Sky Saloon</div>
     <div style="font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#ffe3f0;margin-top:6px">Beauty Boutique &middot; Pretoria</div>
   </td></tr>
