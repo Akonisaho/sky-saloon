@@ -1,26 +1,62 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-plum: #3d0a24;
+  --color-berry: #8a1148;
+  --color-hot: #ff4f9a;
+  --color-bubble: #ff9ec9;
+  --color-blush: #ffd3e6;
+  --color-petal: #fff0f6;
+  --color-gold: #d9a441;
+  --color-gold-soft: #f3d98b;
+  --font-display: var(--font-playfair), Georgia, serif;
+  --font-script: var(--font-script), cursive;
+  --font-sans: var(--font-jost), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html { scroll-behavior: smooth; }
+body { background: var(--color-petal); color: var(--color-plum); font-family: var(--font-sans); }
+::selection { background: var(--color-hot); color: white; }
+
+.bg-dreamy {
+  background:
+    radial-gradient(60% 50% at 15% 10%, rgba(255,158,201,.55), transparent 70%),
+    radial-gradient(50% 45% at 90% 20%, rgba(255,79,154,.35), transparent 70%),
+    radial-gradient(70% 60% at 50% 100%, rgba(255,211,230,.9), transparent 70%),
+    #fff0f6;
+}
+.bg-glam {
+  background:
+    radial-gradient(50% 60% at 80% 0%, rgba(255,79,154,.45), transparent 70%),
+    radial-gradient(40% 50% at 0% 100%, rgba(138,17,72,.7), transparent 70%),
+    #3d0a24;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes rise { from { opacity: 0; transform: translateY(32px) scale(.98); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+}
+
+.pink-text {
+  background: linear-gradient(100deg, #ff4f9a, #ff9ec9 40%, #ff4f9a 70%, #d9a441);
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 8s linear infinite;
+}
+@keyframes shimmer { to { background-position: 200% center; } }
+
+@keyframes floaty { 0%,100% { transform: translateY(0) rotate(var(--r,0deg)) } 50% { transform: translateY(-16px) rotate(var(--r,0deg)) } }
+.floaty { animation: floaty 6s ease-in-out infinite; }
+@keyframes twinkle { 0%,100% { opacity: .25; transform: scale(.7) rotate(0) } 50% { opacity: 1; transform: scale(1.1) rotate(25deg) } }
+.twinkle { animation: twinkle 3.2s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin-slow { animation: spin 22s linear infinite; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+.marquee { animation: marquee 34s linear infinite; }
+@keyframes drift { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+.drift { animation: drift 14s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; }
+  .pink-text, .floaty, .twinkle, .spin-slow, .marquee, .drift { animation: none; }
+  html { scroll-behavior: auto; }
 }

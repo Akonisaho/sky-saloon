@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/data
+
+# keep the template, never the real secrets
+!.env.example
+
+# original full-size client photos (optimised copies live in public/images)
+/photos
