@@ -3,7 +3,7 @@ import { getContentFresh, visibleServices } from "@/lib/content-store";
 import { dateInRange, freeRanges, isDate, startOk } from "@/lib/schedule";
 import { busyOn, createBooking } from "@/lib/store";
 import { sendBookingEmails } from "@/lib/email";
-import { UPLOAD_ID, readUpload } from "@/lib/uploads";
+import { UPLOAD_ID, uploadExists } from "@/lib/uploads";
 import { EMAIL_OK, normalizePhone } from "@/lib/validate";
 
 const hits = new Map<string, number[]>();
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
   const designs = Array.isArray(body.designs) ? [...new Set(body.designs.map(String))].slice(0, 3) : [];
   if (designs.some((d) => !UPLOAD_ID.test(d))) return NextResponse.json({ error: "Invalid design photo." }, { status: 400 });
-  for (const d of designs) if (!(await readUpload(d))) return NextResponse.json({ error: "A design photo was not found. Please upload it again." }, { status: 400 });
+  for (const d of designs) if (!(await uploadExists(d))) return NextResponse.json({ error: "A design photo was not found. Please upload it again." }, { status: 400 });
 
   const content = await getContentFresh();
   const available = visibleServices(content);

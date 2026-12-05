@@ -1,31 +1,14 @@
-// DEV ADMIN ACCOUNTS: stored in data/admins.json (passwords are scrypt-hashed, never stored plain;
-// invite/reset links are stored only as hashes and expire). When Neon is connected this becomes
-// an admins table behind the same functions.
-import { promises as fs } from "fs";
-import path from "path";
+// Admin accounts in Neon Postgres (tables admin_users and auth_tokens, readable only by role sky_admin).
+// Passwords are scrypt-hashed, never stored plain; invite/reset links are stored only as hashes and expire.
+// This module always uses the admin database role: it IS the sign-in system, so it runs before anyone is signed in.
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
+import { admin } from "./db";
 
 export type AdminUser = { id: string; email: string; name: string; hash: string; createdAt: number };
 type TokenKind = "invite" | "reset";
-type TokenRow = { id: string; kind: TokenKind; email: string; exp: number };
-type Db = { users: AdminUser[]; tokens: TokenRow[] };
-
-const FILE = path.join(process.cwd(), "data", "admins.json");
-let chain: Promise<unknown> = Promise.resolve();
-const locked = <T,>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
-
-const read = async (): Promise<Db> => {
-  try {
-    const d = JSON.parse(await fs.readFile(FILE, "utf8")) as Partial<Db>;
-    return { users: d.users ?? [], tokens: d.tokens ?? [] };
-  } catch {
-    return { users: [], tokens: [] };
-  }
-};
-const write = async (db: Db) => {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(db, null, 2));
-};
+type UserRow = { id: string; email: string; name: string; password_hash: string; created_at: Date };
+const toUser = (r: UserRow): AdminUser => ({ id: r.id, email: r.email, name: r.name, hash: r.password_hash, createdAt: r.created_at.getTime() });
+const COLS = "id, email, name, password_hash, created_at";
 
 const scrypt = (pw: string, salt: Buffer) =>
   new Promise<Buffer>((res, rej) => scryptCb(pw, salt, 64, (e, k) => (e ? rej(e) : res(k))));
@@ -46,85 +29,105 @@ export const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)
 export const passwordProblem = (pw: string) =>
   pw.length < 10 ? "Password must be at least 10 characters." : pw.length > 100 ? "Password is too long." : null;
 
-export const hasAdmins = () => locked(async () => (await read()).users.length > 0);
-export const getAdminById = (id: string) => locked(async () => (await read()).users.find((u) => u.id === id) ?? null);
-export const listAdmins = () => locked(async () => (await read()).users.map((u) => ({ id: u.id, email: u.email, name: u.name, createdAt: u.createdAt })));
+export const hasAdmins = async () => (await admin().query("select 1 from admin_users limit 1")).rowCount! > 0;
+
+export async function getAdminById(id: string): Promise<AdminUser | null> {
+  const r = await admin().query<UserRow>(`select ${COLS} from admin_users where id = $1`, [id]);
+  return r.rows[0] ? toUser(r.rows[0]) : null;
+}
+
+export async function listAdmins() {
+  const r = await admin().query<UserRow>(`select ${COLS} from admin_users order by created_at`);
+  return r.rows.map((x) => ({ id: x.id, email: x.email, name: x.name, createdAt: x.created_at.getTime() }));
+}
+
+export const userByEmail = async (email: string): Promise<AdminUser | null> => {
+  const r = await admin().query<UserRow>(`select ${COLS} from admin_users where email = $1`, [normEmail(email)]);
+  return r.rows[0] ? toUser(r.rows[0]) : null;
+};
 
 /** Returns the user when email + password match. Always does a hash comparison so timing doesn't reveal valid emails. */
 export async function checkLogin(email: string, password: string): Promise<AdminUser | null> {
-  const db = await locked(read);
-  const u = db.users.find((x) => x.email === normEmail(email));
+  const u = await userByEmail(email);
   const ok = await verifyPassword(password, u?.hash ?? "00:00");
   return u && ok ? u : null;
 }
 
-export function createAdmin(email: string, name: string, password: string): Promise<AdminUser | "exists"> {
-  return locked(async () => {
-    const db = await read();
-    const e = normEmail(email);
-    if (db.users.some((u) => u.email === e)) return "exists" as const;
-    const user: AdminUser = { id: randomBytes(8).toString("hex"), email: e, name: name.trim().slice(0, 60), hash: await hashPassword(password), createdAt: Date.now() };
-    db.users.push(user);
-    db.tokens = db.tokens.filter((t) => !(t.kind === "invite" && t.email === e));
-    await write(db);
-    return user;
-  });
+export async function createAdmin(email: string, name: string, password: string): Promise<AdminUser | "exists"> {
+  const e = normEmail(email);
+  const hash = await hashPassword(password);
+  const client = await admin().connect();
+  try {
+    await client.query("begin");
+    const r = await client.query<UserRow>(
+      `insert into admin_users (id, email, name, password_hash) values ($1,$2,$3,$4) on conflict (email) do nothing returning ${COLS}`,
+      [randomBytes(8).toString("hex"), e, name.trim().slice(0, 60), hash]);
+    if (!r.rows[0]) { await client.query("rollback"); return "exists"; }
+    await client.query("delete from auth_tokens where kind = 'invite' and email = $1", [e]);
+    await client.query("commit");
+    return toUser(r.rows[0]);
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
-export function removeAdmin(id: string): Promise<"ok" | "last" | "missing"> {
-  return locked(async () => {
-    const db = await read();
-    if (!db.users.some((u) => u.id === id)) return "missing" as const;
-    if (db.users.length <= 1) return "last" as const;
-    db.users = db.users.filter((u) => u.id !== id);
-    await write(db);
-    return "ok" as const;
-  });
+export async function removeAdmin(id: string): Promise<"ok" | "last" | "missing"> {
+  const client = await admin().connect();
+  try {
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock(4243)");
+    const exists = await client.query("select 1 from admin_users where id = $1", [id]);
+    if (!exists.rowCount) { await client.query("rollback"); return "missing"; }
+    const n = await client.query("select count(*)::int as n from admin_users");
+    if (n.rows[0].n <= 1) { await client.query("rollback"); return "last"; }
+    await client.query("delete from admin_users where id = $1", [id]);
+    await client.query("commit");
+    return "ok";
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
-export function setPassword(id: string, password: string) {
-  return locked(async () => {
-    const db = await read();
-    const u = db.users.find((x) => x.id === id);
-    if (!u) return false;
-    u.hash = await hashPassword(password);
-    await write(db);
-    return true;
-  });
+export async function setPassword(id: string, password: string) {
+  const r = await admin().query("update admin_users set password_hash = $2 where id = $1", [id, await hashPassword(password)]);
+  return r.rowCount! > 0;
 }
 
 // ---------- invite / reset links ----------
-const TTL: Record<TokenKind, number> = { invite: 7 * 24 * 3600_000, reset: 60 * 60_000 };
+const TTL_MS: Record<TokenKind, number> = { invite: 7 * 24 * 3600_000, reset: 60 * 60_000 };
 
 /** Creates a single-use link token. Only its hash is saved; the raw token goes in the emailed link. */
-export function makeToken(kind: TokenKind, email: string): Promise<string> {
-  return locked(async () => {
-    const db = await read();
-    const e = normEmail(email);
-    const now = Date.now();
-    db.tokens = db.tokens.filter((t) => t.exp > now && !(t.kind === kind && t.email === e));
-    const raw = randomBytes(32).toString("hex");
-    db.tokens.push({ id: tokenId(raw), kind, email: e, exp: now + TTL[kind] });
-    await write(db);
+export async function makeToken(kind: TokenKind, email: string): Promise<string> {
+  const e = normEmail(email);
+  const raw = randomBytes(32).toString("hex");
+  const client = await admin().connect();
+  try {
+    await client.query("begin");
+    await client.query("delete from auth_tokens where expires_at < now() or (kind = $1 and email = $2)", [kind, e]);
+    await client.query("insert into auth_tokens (id, kind, email, expires_at) values ($1,$2,$3, now() + make_interval(secs => $4))", [tokenId(raw), kind, e, TTL_MS[kind] / 1000]);
+    await client.query("commit");
     return raw;
-  });
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
-export const peekToken = (kind: TokenKind, raw: string) =>
-  locked(async () => {
-    const t = (await read()).tokens.find((x) => x.id === tokenId(raw) && x.kind === kind && x.exp > Date.now());
-    return t ? { email: t.email } : null;
-  });
-
-export function consumeToken(kind: TokenKind, raw: string): Promise<{ email: string } | null> {
-  return locked(async () => {
-    const db = await read();
-    const t = db.tokens.find((x) => x.id === tokenId(raw) && x.kind === kind && x.exp > Date.now());
-    if (!t) return null;
-    db.tokens = db.tokens.filter((x) => x !== t);
-    await write(db);
-    return { email: t.email };
-  });
+export async function peekToken(kind: TokenKind, raw: string): Promise<{ email: string } | null> {
+  const r = await admin().query<{ email: string }>("select email from auth_tokens where id = $1 and kind = $2 and expires_at > now()", [tokenId(raw), kind]);
+  return r.rows[0] ? { email: r.rows[0].email } : null;
 }
 
-export const userByEmail = (email: string) => locked(async () => (await read()).users.find((u) => u.email === normEmail(email)) ?? null);
+/** Single use: deleting the row and reading it is one statement, so two clicks can't both succeed. */
+export async function consumeToken(kind: TokenKind, raw: string): Promise<{ email: string } | null> {
+  const r = await admin().query<{ email: string }>("delete from auth_tokens where id = $1 and kind = $2 and expires_at > now() returning email", [tokenId(raw), kind]);
+  return r.rows[0] ? { email: r.rows[0].email } : null;
+}

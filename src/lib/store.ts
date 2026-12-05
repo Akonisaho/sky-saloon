@@ -1,11 +1,13 @@
-// DEV STORE: bookings saved in data/bookings.json so the flow works without a database.
-// When Neon is connected this file is replaced by a Postgres version with the same exports,
-// where a unique/exclusion constraint makes double-booking impossible at the database level.
-import { promises as fs } from "fs";
-import path from "path";
+// Bookings, stored in Neon Postgres (see db/migrations/001_init.sql).
+// Double-booking is impossible by construction: the database has an exclusion constraint that rejects
+// any two blocking bookings overlapping on the same day, so even a bug in this file can't create one.
+//
+// Public visitors (role sky_web) reach bookings ONLY through the web_* database functions.
+// The signed-in admin (role sky_admin) uses the table directly.
 import { randomBytes } from "crypto";
+import { admin, web } from "./db";
 import { site } from "./site";
-import { toMin, type Busy } from "./schedule";
+import { fromMin, toMin, type Busy } from "./schedule";
 
 export type Booking = {
   id: string; code: string; token: string;
@@ -17,69 +19,78 @@ export type Booking = {
   createdAt: number;
 };
 
-const FILE = path.join(process.cwd(), "data", "bookings.json");
-let chain: Promise<unknown> = Promise.resolve();
-const locked = <T,>(fn: () => Promise<T>): Promise<T> => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
-
-async function read(): Promise<Booking[]> {
-  try { return JSON.parse(await fs.readFile(FILE, "utf8")); } catch { return []; }
-}
-async function write(all: Booking[]) {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(all, null, 2));
-}
+/** The shape the database functions return (booking_to_json). */
+type Row = Omit<Booking, "start" | "createdAt"> & { start_min: number; createdAt: number | string };
+const toBooking = ({ start_min, createdAt, ...b }: Row): Booking => ({ ...b, start: fromMin(start_min), createdAt: Number(createdAt) });
 
 const live = (b: Booking) =>
   b.status === "confirmed" || b.status === "completed" ||
   (b.status === "awaiting_deposit" && Date.now() - b.createdAt < site.holdMinutes * 60_000);
 
-export const busyOn = (date: string): Promise<Busy[]> =>
-  locked(async () => (await read()).filter((b) => b.date === date && live(b)).map((b) => ({ start: b.start, minutes: b.minutes })));
-
-export function createBooking(input: Omit<Booking, "id" | "code" | "token" | "status" | "createdAt">): Promise<Booking | "taken"> {
-  return locked(async () => {
-    const all = await read();
-    const s = toMin(input.start);
-    const clash = all.some((b) => b.date === input.date && live(b) && s < toMin(b.start) + b.minutes && toMin(b.start) < s + input.minutes);
-    if (clash) return "taken" as const;
-    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const code = "SKY-" + Array.from(randomBytes(5), (x) => alphabet[x % alphabet.length]).join("");
-    const b: Booking = { ...input, id: randomBytes(8).toString("hex"), code, token: randomBytes(16).toString("hex"), status: "awaiting_deposit", createdAt: Date.now() };
-    await write([...all, b]);
-    return b;
-  });
-}
-
-export const findByToken = (token: string) => locked(async () => (await read()).find((b) => b.token === token) ?? null);
-
-export const listBookings = () => locked(async () => (await read()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)));
-
-export function setBookingStatus(id: string, status: Booking["status"]) {
-  return locked(async () => {
-    const all = await read();
-    const b = all.find((x) => x.id === id);
-    if (!b) return null;
-    b.status = status;
-    await write(all);
-    return b;
-  });
-}
-
 export const isLive = live;
 
-/** Marks a booking confirmed (deposit received). If its hold had expired, makes sure nobody took the slot meanwhile. */
-export function confirmBooking(id: string): Promise<Booking | "clash" | null> {
-  return locked(async () => {
-    const all = await read();
-    const b = all.find((x) => x.id === id);
-    if (!b) return null;
-    if (b.status !== "confirmed") {
-      const s = toMin(b.start);
-      const clash = all.some((o) => o.id !== b.id && o.date === b.date && live(o) && s < toMin(o.start) + o.minutes && toMin(o.start) < s + b.minutes);
-      if (clash) return "clash" as const;
-      b.status = "confirmed";
-      await write(all);
+export async function busyOn(date: string): Promise<Busy[]> {
+  const r = await web().query<{ start_min: number; minutes: number }>("select start_min, minutes from web_busy_on($1::date)", [date]);
+  return r.rows.map((x) => ({ start: fromMin(x.start_min), minutes: x.minutes }));
+}
+
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newCode = () => "SKY-" + Array.from(randomBytes(5), (x) => alphabet[x % alphabet.length]).join("");
+
+export async function createBooking(input: Omit<Booking, "id" | "code" | "token" | "status" | "createdAt">): Promise<Booking | "taken"> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const payload = {
+      id: randomBytes(8).toString("hex"), code: newCode(), token: randomBytes(16).toString("hex"),
+      date: input.date, start_min: toMin(input.start), minutes: input.minutes,
+      serviceSlugs: input.serviceSlugs, serviceNames: input.serviceNames,
+      total: input.total, deposit: input.deposit,
+      name: input.name, phone: input.phone, email: input.email, notes: input.notes, designs: input.designs,
+      holdMinutes: site.holdMinutes,
+    };
+    try {
+      const r = await web().query<{ r: Row | null }>("select web_create_booking($1::jsonb) as r", [JSON.stringify(payload)]);
+      return r.rows[0].r ? toBooking(r.rows[0].r) : "taken";
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") continue; // reference or link collided (very rare): try fresh ones
+      throw e;
     }
-    return b;
-  });
+  }
+  throw new Error("Could not create a booking reference.");
+}
+
+export async function findByToken(token: string): Promise<Booking | null> {
+  const r = await web().query<{ b: Row | null }>("select web_booking_by_token($1) as b", [token]);
+  return r.rows[0].b ? toBooking(r.rows[0].b) : null;
+}
+
+/** Banking details, only for a booking that is still awaiting its deposit, found by its private link. */
+export async function bankByToken(token: string) {
+  const r = await web().query<{ b: { name: string; accountName: string; accountNumber: string; accountType: string; branchCode: string } | null }>("select web_bank_for_token($1) as b", [token]);
+  return r.rows[0].b;
+}
+
+// ---------- admin only ----------
+export async function listBookings(): Promise<Booking[]> {
+  const r = await admin().query<{ j: Row }>("select booking_to_json(b) as j from bookings b order by b.date, b.start_min");
+  return r.rows.map((x) => toBooking(x.j));
+}
+
+export async function setBookingStatus(id: string, status: Booking["status"]): Promise<Booking | null> {
+  // Cancelled and no-show bookings stop occupying their time.
+  const r = await admin().query<{ j: Row }>(
+    `update bookings b set status = $2::text, blocking = case when $2::text in ('cancelled','no_show') then false else blocking end
+     where id = $1 returning booking_to_json(b) as j`, [id, status]);
+  return r.rows[0] ? toBooking(r.rows[0].j) : null;
+}
+
+/** Marks a booking confirmed (deposit received). If its hold had expired and someone else took the time, the database refuses. */
+export async function confirmBooking(id: string): Promise<Booking | "clash" | null> {
+  try {
+    const r = await admin().query<{ j: Row }>(
+      "update bookings b set status = 'confirmed', blocking = true where id = $1 returning booking_to_json(b) as j", [id]);
+    return r.rows[0] ? toBooking(r.rows[0].j) : null;
+  } catch (e) {
+    if ((e as { code?: string }).code === "23P01") return "clash"; // exclusion_violation: that time is taken now
+    throw e;
+  }
 }

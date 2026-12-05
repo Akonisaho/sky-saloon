@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import Lightbox from "@/components/Lightbox";
 import BookingActions from "@/components/admin/BookingActions";
 import { isLive, listBookings, type Booking } from "@/lib/store";
-import { getContentFresh } from "@/lib/content-store";
+import { getContentAdmin } from "@/lib/content-store";
 
 const pretty = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short" });
 const badge: Record<Booking["status"], string> = {
@@ -67,7 +67,7 @@ export const instant = false;
 
 export default async function Bookings() {
   await requireAdmin(); // check BEFORE reading any data (layout and page render in parallel)
-  const [all, { settings }] = await Promise.all([listBookings(), getContentFresh()]);
+  const [all, { settings }] = await Promise.all([listBookings(), getContentAdmin()]);
   const awaiting = all.filter((b) => b.status === "awaiting_deposit");
   const upcoming = all.filter((b) => b.status === "confirmed");
   const closed = all.filter((b) => ["completed", "cancelled", "no_show"].includes(b.status)).reverse();

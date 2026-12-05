@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { assertAdmin, currentAdmin, endSession, setupCodeOk, startSession } from "@/lib/admin-auth";
 import { checkLogin, consumeToken, createAdmin, hasAdmins, makeToken, normEmail, passwordProblem, peekToken, removeAdmin, setPassword, userByEmail, validEmail } from "@/lib/admin-users";
-import { updateContent, type PageImageKey, type Settings } from "@/lib/content-store";
+import { removeService, replaceGallery, saveSettingsRow, setPageImage, takenSlugs, upsertService, type PageImageKey, type Settings } from "@/lib/content-store";
 import type { Photo, Service } from "@/lib/content";
 import { confirmBooking, setBookingStatus, type Booking } from "@/lib/store";
 import { emailConfigured, sendAdminInvite, sendDepositConfirmed, sendPasswordReset } from "@/lib/email";
@@ -175,25 +175,21 @@ export async function saveService(input: Service & { isNew?: boolean }): Promise
   if (!IMG_OK.test(input.image)) return fail("Please add a picture for this service.");
 
   let slug = input.slug;
-  await updateContent((c) => {
-    const existing = input.isNew ? undefined : c.services.find((s) => s.slug === input.slug);
-    if (existing) {
-      Object.assign(existing, { name, blurb, category, price, minutes, image: input.image, visible: input.visible !== false });
-    } else {
-      const base = slugify(name);
-      let n = 2;
-      slug = base;
-      while (c.services.some((s) => s.slug === slug)) slug = `${base}-${n++}`;
-      c.services.push({ slug, name, blurb, category, price, minutes, image: input.image, visible: input.visible !== false });
-    }
-  });
+  if (input.isNew) {
+    const base = slugify(name);
+    const taken = await takenSlugs(base);
+    let n = 2;
+    slug = base;
+    while (taken.has(slug)) slug = `${base}-${n++}`;
+  }
+  await upsertService({ slug, name, blurb, category, price, minutes, image: input.image, visible: input.visible !== false });
   updateTag("content");
   return { ok: true, slug };
 }
 
 export async function deleteService(slug: string): Promise<Result> {
   await assertAdmin();
-  await updateContent((c) => { c.services = c.services.filter((s) => s.slug !== slug); });
+  await removeService(slug);
   updateTag("content");
   return { ok: true };
 }
@@ -202,7 +198,7 @@ export async function deleteService(slug: string): Promise<Result> {
 export async function savePageImage(key: PageImageKey, url: string): Promise<Result> {
   await assertAdmin();
   if (!PAGE_KEYS.includes(key) || !IMG_OK.test(url)) return fail("Invalid picture.");
-  await updateContent((c) => { c.pageImages[key] = url; });
+  await setPageImage(key, url);
   updateTag("content");
   return { ok: true };
 }
@@ -215,7 +211,7 @@ export async function saveGallery(list: Photo[]): Promise<Result> {
     if (!IMG_OK.test(p.src)) return fail("Invalid picture in the gallery.");
     clean.push({ src: p.src, alt: String(p.alt ?? "").trim().slice(0, 160) || "Nail art by Sky Saloon, Pretoria", tag: String(p.tag ?? "").trim().slice(0, 24) || "Nails", ...(p.pos ? { pos: String(p.pos).slice(0, 20) } : {}) });
   }
-  await updateContent((c) => { c.gallery = clean; });
+  await replaceGallery(clean);
   updateTag("content");
   return { ok: true };
 }
@@ -227,7 +223,7 @@ export async function saveSettings(input: Settings): Promise<Result> {
   if (!Number.isFinite(deposit) || deposit < 0 || deposit > 2000) return fail("Deposit must be between R0 and R2 000.");
   const t = (v: unknown, n = 60) => String(v ?? "").trim().slice(0, n);
   const bank = { name: t(input.bank?.name), accountName: t(input.bank?.accountName), accountNumber: t(input.bank?.accountNumber, 20), accountType: t(input.bank?.accountType, 20), branchCode: t(input.bank?.branchCode, 12) };
-  await updateContent((c) => { c.settings = { depositAmount: deposit, bank }; });
+  await saveSettingsRow(deposit, bank);
   updateTag("content");
   return { ok: true };
 }

@@ -17,7 +17,7 @@ const sign = (exp: string) => createHmac("sha256", secret()).update(exp).digest(
 
 /** The one-time key that lets the first admin create their account (ADMIN_SETUP_CODE in .env.local / Vercel). */
 export function setupCodeOk(input: string) {
-  const real = process.env.ADMIN_SETUP_CODE || process.env.ADMIN_PASSWORD;
+  const real = process.env.ADMIN_SETUP_CODE;
   if (!real) return false;
   const a = createHash("sha256").update(input).digest();
   const b = createHash("sha256").update(real).digest();

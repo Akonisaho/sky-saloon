@@ -11,7 +11,7 @@ The owner runs the whole business from her phone.
 ![React](https://img.shields.io/badge/React_19-20232a?logo=react&logoColor=61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS_4-0f172a?logo=tailwindcss&logoColor=38bdf8)
-![Postgres](https://img.shields.io/badge/Neon_Postgres-in_progress-00e599?logo=postgresql&logoColor=white)
+![Postgres](https://img.shields.io/badge/Neon_Postgres-RLS-00e599?logo=postgresql&logoColor=white)
 ![Status](https://img.shields.io/badge/status-pre--launch-ff4f9a)
 
 <img src="docs/screenshots/home.jpg" alt="Sky Saloon home page" width="860">
@@ -96,7 +96,8 @@ sequenceDiagram
 
 A few decisions worth calling out:
 
-- **Double-booking is prevented on the server, not in the UI.** Availability is recomputed when the booking is submitted, and bookings are written through a serialised store, so two people tapping the same time can't both succeed. The Postgres version moves this guarantee into the database itself (see roadmap).
+- **Double-booking is impossible by construction.** The database has an exclusion constraint (`btree_gist`) that rejects any two blocking bookings overlapping on the same day. Even if the app code had a bug, two people can't both get a slot: in the test suite, 15 simultaneous requests for the same minute produce exactly one booking.
+- **Least privilege with Row Level Security.** Every table has RLS on. The public site connects as a role that can read public content and add a photo, and nothing else. It has no access at all to bookings, banking details or admin accounts, and reaches booking data only through a few narrow `SECURITY DEFINER` functions (free times for a day, create a booking, look up *your own* booking by its secret link). The signed-in admin uses a second role, and the owner role is used only for migrations.
 - **The client never decides the price.** Totals and durations are computed server-side from the live service list; the browser only sends service identifiers.
 - **Pricing and photos are data, not code.** The owner edits them in the admin, and Next.js cache tags invalidate the public pages the moment she saves.
 - **Security by default.**
@@ -116,16 +117,24 @@ A few decisions worth calling out:
 | Styling | Tailwind CSS 4, custom pink design system, hand-drawn SVG accents |
 | Images | `sharp` for resizing, re-encoding and metadata stripping |
 | Email | Brevo transactional API |
-| Database | Neon Postgres with Row Level Security (migration in progress) |
+| Database | Neon Postgres (Frankfurt), Row Level Security, `btree_gist` exclusion constraint, SQL migrations |
 | Hosting | Vercel |
 
 ## Getting started
+
+You need Node 20+ and a free [Neon](https://neon.tech) project (pick a region near you; Frankfurt is closest to South Africa).
 
 ```bash
 git clone https://github.com/Akonisaho/sky-saloon.git
 cd sky-saloon
 npm install
-cp .env.example .env.local      # set ADMIN_SESSION_SECRET and ADMIN_SETUP_CODE
+cp .env.example .env.local
+```
+
+Fill in `.env.local`: your Neon connection string as `DATABASE_URL` (use the **pooled** one), plus `ADMIN_SESSION_SECRET` and `ADMIN_SETUP_CODE`. Then:
+
+```bash
+npm run db:setup     # creates the tables and RLS, sets up the two app roles, loads starter content
 npm run dev
 ```
 
@@ -133,12 +142,40 @@ Open <http://localhost:3000>. For the admin, go to <http://localhost:3000/admin>
 
 | Variable | Purpose |
 |---|---|
+| `DATABASE_URL` | Neon **owner** connection. Used only by `npm run db:*` (migrations). Not needed by the running site |
+| `DATABASE_URL_WEB` | Public-site role (`sky_web`). Written to `.env.local` by `npm run db:roles` |
+| `DATABASE_URL_ADMIN` | Admin role (`sky_admin`). Written to `.env.local` by `npm run db:roles` |
 | `ADMIN_SESSION_SECRET` | Signs the admin session cookie (24+ random characters) |
 | `ADMIN_SETUP_CODE` | One-time key to create the first admin |
 | `NEXT_PUBLIC_SITE_URL` | Public URL used in emails and SEO |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` | Real email delivery (optional locally) |
 
+| Command | What it does |
+|---|---|
+| `npm run db:migrate` | Applies `db/migrations/*.sql` (idempotent, tracked in `schema_migrations`) |
+| `npm run db:roles` | Gives `sky_web` and `sky_admin` generated passwords and saves their connection strings |
+| `npm run db:seed` | Loads the starter services, gallery and page pictures into empty tables |
+| `npm run db:status` | Lists tables and whether RLS is on |
+
 Business details (address, hours, booking rules) live in [`src/lib/site.ts`](src/lib/site.ts).
+
+## Database
+
+Schema and security live in [`db/migrations/001_init.sql`](db/migrations/001_init.sql).
+
+| Role | Used by | Can |
+|---|---|---|
+| `sky_web` | the public site | read visible services, gallery, page pictures and the deposit amount; add a client photo; call the `web_*` functions |
+| `sky_admin` | signed-in admins, and the sign-in / invite / reset flows | everything, under RLS policies |
+| owner | migrations only | everything, never used by the running site |
+
+Tables: `services`, `gallery`, `page_images`, `settings`, `bank_details`, `media`, `uploads`, `bookings`, `admin_users`, `auth_tokens`. Photos are stored as compact re-encoded JPEGs in Postgres, which keeps the stack to a single service.
+
+## Deploying
+
+1. Push to GitHub and import the repo in Vercel.
+2. Add the environment variables above, except `DATABASE_URL` (the owner string stays on your machine). `DATABASE_URL_WEB` and `DATABASE_URL_ADMIN` are needed at build time as well as runtime, because public pages are prerendered from the database.
+3. Set the function region to `fra1` so the site sits next to the Neon database.
 
 ## Project structure
 
@@ -148,7 +185,9 @@ src/
   app/admin/      login, setup, invites, password reset, and the dashboard
   app/api/        availability, bookings, uploads and media endpoints
   components/     booking flow, lightbox, admin screens
-  lib/            scheduling engine, stores, auth, email, calendar, validation
+  lib/            scheduling engine, Postgres stores, auth, email, calendar, validation
+db/migrations/    SQL schema, RLS policies and database functions
+scripts/          database tasks (migrate, roles, seed)
 docs/screenshots/ images used in this README
 ```
 
@@ -158,15 +197,11 @@ docs/screenshots/ images used in this README
 - [x] Booking flow with flexible times, deposit instructions, calendar links and photo uploads
 - [x] Admin dashboard with accounts, invites and password reset
 - [x] Transactional email integration (Brevo)
-- [ ] **Neon Postgres** with Row Level Security and a database-level no-overlap rule, replacing the local-file stores
+- [x] **Neon Postgres** with Row Level Security, least-privilege roles and a database-level no-overlap rule
 - [ ] Production email: verified sender domain and DNS records
 - [ ] Deploy to Vercel on a custom domain; Google Search Console and Business Profile
 - [ ] 24-hour reminder emails and automatic release of expired deposit holds
 - [ ] Optional online card/instant-EFT payments
-
-## Data storage today
-
-For development, bookings, admin accounts, prices and uploads are saved as files in `data/`, behind four small modules (`store`, `content-store`, `admin-users`, `uploads`) that expose the same functions the Postgres versions will. That is deliberate: the app is deployable the moment those four modules are swapped, with no changes to the pages.
 
 ---
 
