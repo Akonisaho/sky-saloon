@@ -34,7 +34,10 @@ export default function Footer() {
           </ul>
         </div>
       </div>
-      <p className="border-t border-white/10 py-5 text-center text-xs tracking-widest text-blush/50">© {site.name}. All rights reserved.</p>
+      <p className="border-t border-white/10 py-5 text-center text-xs tracking-widest text-blush/50">
+        © {site.name}. All rights reserved. <span aria-hidden="true">·</span>{" "}
+        <Link href="/privacy" className="underline underline-offset-4 hover:text-white">Privacy Policy</Link>
+      </p>
     </footer>
   );
 }

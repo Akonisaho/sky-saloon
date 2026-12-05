@@ -1,6 +1,7 @@
 "use client";
 import { EMAIL_OK, normalizePhone } from "@/lib/validate";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { categoriesOf, type Service } from "@/lib/content";
@@ -268,7 +269,7 @@ export default function BookingFlow({ initial, services, deposit: depositSetting
         {step === 3 && (
           <div>
             <h2 className="font-display text-3xl">Your details</h2>
-            <p className="mt-1 text-sm text-plum/65">Fields marked <Req /> are required. We&apos;ll email your confirmation.</p>
+            <p className="mt-1 text-sm text-plum/65">Fields marked <Req /> are required. We&apos;ll email your confirmation. We only use your details to manage your booking (<Link href="/privacy" target="_blank" className="underline">privacy policy</Link>).</p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <label className="block"><span className={label}>Full name <Req /></span><input className={field} required autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} onBlur={() => setTouched((t) => ({ ...t, name: true }))} aria-invalid={touched.name && form.name.trim().length < 2} />{touched.name && form.name.trim().length < 2 && <Bad>Please enter your name.</Bad>}</label>
               <label className="block"><span className={label}>WhatsApp number <Req /></span><input className={field} required type="tel" inputMode="tel" autoComplete="tel" placeholder="060 123 4567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} onBlur={() => setTouched((t) => ({ ...t, phone: true }))} aria-invalid={touched.phone && normalizePhone(form.phone) === null} />{touched.phone && normalizePhone(form.phone) === null ? <Bad>Enter a cell number WhatsApp can reach, like 060 123 4567.</Bad> : <span className="mt-1 block text-xs text-plum/55">Sky will message you here about your booking.</span>}</label>
@@ -320,6 +321,7 @@ export default function BookingFlow({ initial, services, deposit: depositSetting
           </div>
         )}
 
+        {step === 4 && <p className="mt-5 text-center text-xs text-plum/60">By booking you agree that we may use your details to manage your appointment and contact you about it, as explained in our <Link href="/privacy" target="_blank" className="underline">privacy policy</Link>.</p>}
         {err && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
 
         <div className="mt-8 flex items-center justify-between gap-4 border-t border-blush pt-6">
