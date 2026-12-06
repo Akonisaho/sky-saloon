@@ -142,6 +142,37 @@ ${summary(b)}${btn(googleCalendarUrl(b), "Add to Google Calendar")}
   });
 }
 
+/** The day before: a friendly reminder with the details, the balance due and a way to change plans. */
+export async function sendReminder(b: Booking): Promise<boolean> {
+  const first = esc(b.name.split(" ")[0]);
+  return send({
+    to: b.email, toName: b.name, subject: `See you tomorrow at ${b.start}, ${b.name.split(" ")[0]}!`,
+    html: layout("See you tomorrow \u2728",
+      `<p style="margin:0">Just a little reminder, ${first}: your appointment at ${esc(site.name)} is <b>tomorrow at ${esc(b.start)}</b>.</p>
+${summary(b)}
+<p style="margin:0 0 6px;font-size:14px">Please bring the balance of <b>${money(b.total - b.deposit)}</b> (cash or EFT). Come with clean, bare nails if you can, and arrive a few minutes early.</p>
+${btn(googleCalendarUrl(b), "Add to Google Calendar")}
+<p style="margin:14px 0 0;font-size:14px">Need to change or cancel? Please tell us as early as you can on <a href="${esc(waLink(`Hi Sky Saloon, about booking ${b.code}: `))}" style="color:#c2185b">WhatsApp</a>.</p>
+<p style="margin:14px 0 0;font-size:14px;color:#8a6a80">Find us: ${esc(fullAddress)}.</p>`,
+      `Tomorrow at ${b.start}, ${b.serviceNames.join(", ")}`),
+  });
+}
+
+/** The deposit did not arrive in time, so the held time was given back. */
+export async function sendHoldExpired(b: Booking): Promise<boolean> {
+  const first = esc(b.name.split(" ")[0]);
+  return send({
+    to: b.email, toName: b.name, subject: `Your held time was released: ${b.code}`,
+    html: layout("Your time was released",
+      `<p style="margin:0">Hi ${first}, we didn't receive the deposit for your booking within ${Math.round(site.holdMinutes / 60)} hours, so we released <b>${esc(niceDate(b.date))} at ${esc(b.start)}</b> for other clients.</p>
+${summary(b)}
+<p style="margin:0 0 6px;font-size:14px"><b>Already paid?</b> Please <a href="${esc(waLink(`Hi Sky Saloon, I paid the deposit for ${b.code}. `))}" style="color:#c2185b">send us the proof on WhatsApp</a> and we'll sort it out straight away.</p>
+<p style="margin:0;font-size:14px">Still want it? That time may still be free:</p>
+${btn(`${site.url}/book`, "Book again")}`,
+      `We released ${niceDate(b.date)} at ${b.start}`),
+  });
+}
+
 export async function sendAdminInvite(to: string, invitedBy: string, link: string) {
   return send({
     to, subject: `You're invited to manage ${site.name}`,

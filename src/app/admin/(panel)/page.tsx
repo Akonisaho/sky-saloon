@@ -68,7 +68,8 @@ export const instant = false;
 export default async function Bookings() {
   await requireAdmin(); // check BEFORE reading any data (layout and page render in parallel)
   const [all, { settings }] = await Promise.all([listBookings(), getContentAdmin()]);
-  const awaiting = all.filter((b) => b.status === "awaiting_deposit");
+  const awaiting = all.filter((b) => b.status === "awaiting_deposit" && isLive(b));
+  const lapsed = all.filter((b) => b.status === "awaiting_deposit" && !isLive(b));
   const upcoming = all.filter((b) => b.status === "confirmed");
   const closed = all.filter((b) => ["completed", "cancelled", "no_show"].includes(b.status)).reverse();
   return (
@@ -77,6 +78,7 @@ export default async function Bookings() {
       <p className="mt-1 mb-8 text-sm text-plum/60">Deposit R{settings.depositAmount} by EFT, then client sends proof on WhatsApp. Check your bank, then tap <em>Deposit received</em>.</p>
       <Section title="Awaiting deposit" hint="Check your bank app for the reference shown, then confirm." list={awaiting} />
       <Section title="Confirmed" list={upcoming} />
+      {lapsed.length > 0 && <Section title="Expired holds" hint="The deposit didn't arrive in time and the time was released. If the client paid late, you can still confirm it while the time is free." list={lapsed} />}
       <Section title="History" list={closed} />
     </>
   );

@@ -102,3 +102,36 @@ export async function confirmBooking(id: string): Promise<Booking | "clash" | nu
     throw e;
   }
 }
+
+// ---------- daily job (see /api/cron/daily) ----------
+const TODAY_SAST = "(now() at time zone 'Africa/Johannesburg')::date";
+
+/** Frees unpaid holds that ran out. The calendar also does this on every availability check; this makes sure it happens
+ *  even on a quiet day. */
+export async function releaseExpiredHolds(): Promise<void> {
+  await admin().query("select release_expired_holds()");
+}
+
+/** Confirmed bookings for tomorrow (South African time) that have not been reminded yet. Each one is claimed in the same
+ *  statement, so two overlapping runs can never both pick it up. Call unclaim() if the email fails. */
+export async function claimReminders(): Promise<Booking[]> {
+  const r = await admin().query<{ j: Row }>(
+    `update bookings b set reminded_at = now()
+     where status = 'confirmed' and reminded_at is null and date = ${TODAY_SAST} + 1
+     returning booking_to_json(b) as j`);
+  return r.rows.map((x) => toBooking(x.j));
+}
+
+/** Unpaid holds that ran out for an appointment that has not happened yet, claimed once so the client is told once. */
+export async function claimExpiredHolds(): Promise<Booking[]> {
+  const r = await admin().query<{ j: Row }>(
+    `update bookings b set expiry_emailed_at = now()
+     where status = 'awaiting_deposit' and not blocking and expiry_emailed_at is null and date >= ${TODAY_SAST}
+     returning booking_to_json(b) as j`);
+  return r.rows.map((x) => toBooking(x.j));
+}
+
+export async function unclaim(id: string, what: "reminder" | "expiry"): Promise<void> {
+  const col = what === "reminder" ? "reminded_at" : "expiry_emailed_at";
+  await admin().query(`update bookings set ${col} = null where id = $1`, [id]);
+}
