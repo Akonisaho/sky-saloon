@@ -15,7 +15,7 @@ export const site = {
   instagram: "https://instagram.com/skybe_autystudio",
   instagramHandle: "skybe_autystudio",
   facebookName: "Sky Nails",
-  facebook: "", // TODO: add the Facebook page URL
+  facebook: "https://www.facebook.com/share/1HrqLaW3tx/",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   // Working hours (0 = Sunday). null = closed.
   schedule: { 0: null, 1: ["09:00", "17:00"], 2: ["09:00", "17:00"], 3: ["09:00", "17:00"], 4: ["09:00", "17:00"], 5: ["09:00", "17:00"], 6: ["09:00", "17:00"] } as Record<number, [string, string] | null>,

@@ -36,7 +36,7 @@ const jsonLd = {
   url: site.url,
   image: `${site.url}/images/sky-saloon-logo.png`,
   telephone: site.phone, email: site.email,
-  sameAs: [site.instagram],
+  sameAs: [site.instagram, site.facebook],
   openingHoursSpecification: [
     { "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], opens: "09:00", closes: "17:00" },
   ],

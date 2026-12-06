@@ -38,7 +38,7 @@ export default function Contact() {
                 <a className="rounded-full border-2 border-plum py-3 text-xs uppercase tracking-[0.2em] hover:bg-plum hover:text-white" href={`tel:${site.phoneRaw}`}>Call {site.phone}</a>
                 <a className="break-all text-plum/80 underline" href={`mailto:${site.email}`}>{site.email}</a>
                 <a className="text-plum/80 underline" href={site.instagram} target="_blank" rel="noopener">Instagram {site.instagramHandle}</a>
-                <span className="text-plum/80">Facebook: {site.facebookName}</span>
+                <a className="text-plum/80 underline" href={site.facebook} target="_blank" rel="noopener">Facebook {site.facebookName}</a>
               </div>
             </div>
             <Link href="/book" className="rounded-full bg-gradient-to-r from-hot to-bubble py-4 text-center text-xs font-medium uppercase tracking-[0.3em] text-white shadow-lg transition hover:scale-105">Book now</Link>
