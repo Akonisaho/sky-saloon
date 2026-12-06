@@ -21,6 +21,13 @@ async function send(original: Mail): Promise<boolean> {
     await writeFile(`${process.env.EMAIL_DUMP_DIR}/${Date.now()}-${original.subject.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}.html`, m.html);
   }
 
+  // Safety net: on a developer machine, real people are never emailed by accident. Only the test address above,
+  // or nobody (the email is just logged). Deployed builds (NODE_ENV=production) send normally.
+  if (process.env.NODE_ENV !== "production" && !testTo) {
+    console.log(`[email:dev-not-sent] would email ${m.to}: "${m.subject}" (set EMAIL_TEST_RECIPIENT in .env.local to receive test emails yourself)`);
+    return false;
+  }
+
   const key = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!key || !from) {

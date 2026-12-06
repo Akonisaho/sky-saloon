@@ -38,6 +38,7 @@ export default function Contact() {
                 <a className="rounded-full border-2 border-plum py-3 text-xs uppercase tracking-[0.2em] hover:bg-plum hover:text-white" href={`tel:${site.phoneRaw}`}>Call {site.phone}</a>
                 <a className="break-all text-plum/80 underline" href={`mailto:${site.email}`}>{site.email}</a>
                 <a className="text-plum/80 underline" href={site.instagram} target="_blank" rel="noopener">Instagram {site.instagramHandle}</a>
+                <a className="text-plum/80 underline" href={site.tiktok} target="_blank" rel="noopener">TikTok {site.tiktokHandle}</a>
                 <a className="text-plum/80 underline" href={site.facebook} target="_blank" rel="noopener">Facebook {site.facebookName}</a>
               </div>
             </div>

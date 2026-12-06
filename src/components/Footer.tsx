@@ -30,6 +30,7 @@ export default function Footer() {
             <li><a className="hover:text-white" href={waLink("Hi Sky Saloon!")}>WhatsApp {site.phone}</a></li>
             <li><a className="hover:text-white" href={`mailto:${site.email}`}>{site.email}</a></li>
             <li><a className="hover:text-white" href={site.instagram} rel="noopener">Instagram {site.instagramHandle}</a></li>
+            <li><a className="hover:text-white" href={site.tiktok} target="_blank" rel="noopener">TikTok {site.tiktokHandle}</a></li>
             <li><a className="hover:text-white" href={site.facebook} target="_blank" rel="noopener">Facebook {site.facebookName}</a></li>
           </ul>
         </div>

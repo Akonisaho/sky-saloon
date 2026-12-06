@@ -35,12 +35,20 @@ export async function busyOn(date: string): Promise<Busy[]> {
 }
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const newCode = () => "SKY-" + Array.from(randomBytes(5), (x) => alphabet[x % alphabet.length]).join("");
+const randomCode = () => "SKY-" + Array.from(randomBytes(5), (x) => alphabet[x % alphabet.length]).join("");
+
+/** SKY-Amahle: the client's first name, so Sky can spot the EFT on her bank statement. If it is already taken the
+ *  database adds a number (SKY-Amahle2). Names with no usable letters fall back to a random code. */
+export function referenceFor(name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  const letters = first.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z]/g, "").slice(0, 12);
+  return letters.length >= 2 ? "SKY-" + letters[0].toUpperCase() + letters.slice(1).toLowerCase() : randomCode();
+}
 
 export async function createBooking(input: Omit<Booking, "id" | "code" | "token" | "status" | "createdAt">): Promise<Booking | "taken"> {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const payload = {
-      id: randomBytes(8).toString("hex"), code: newCode(), token: randomBytes(16).toString("hex"),
+      id: randomBytes(8).toString("hex"), code: referenceFor(input.name), token: randomBytes(16).toString("hex"),
       date: input.date, start_min: toMin(input.start), minutes: input.minutes,
       serviceSlugs: input.serviceSlugs, serviceNames: input.serviceNames,
       total: input.total, deposit: input.deposit,
@@ -51,7 +59,7 @@ export async function createBooking(input: Omit<Booking, "id" | "code" | "token"
       const r = await web().query<{ r: Row | null }>("select web_create_booking($1::jsonb) as r", [JSON.stringify(payload)]);
       return r.rows[0].r ? toBooking(r.rows[0].r) : "taken";
     } catch (e) {
-      if ((e as { code?: string }).code === "23505") continue; // reference or link collided (very rare): try fresh ones
+      if ((e as { code?: string }).code === "23505") continue; // two people with the same name booked at the same instant: the database picks the next number
       throw e;
     }
   }

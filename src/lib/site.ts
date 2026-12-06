@@ -14,6 +14,8 @@ export const site = {
   email: "skybeauty.studio20@gmail.com",
   instagram: "https://instagram.com/skybe_autystudio",
   instagramHandle: "skybe_autystudio",
+  tiktok: "https://www.tiktok.com/@sky.nails238",
+  tiktokHandle: "sky.nails238",
   facebookName: "Sky Nails",
   facebook: "https://www.facebook.com/share/1HrqLaW3tx/",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
