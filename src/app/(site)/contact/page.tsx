@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import MapEmbed from "@/components/MapEmbed";
+import Social from "@/components/Social";
 import { SparkleField } from "@/components/Art";
 import { fullAddress, site, waLink } from "@/lib/site";
 
@@ -37,10 +38,8 @@ export default function Contact() {
                 <a className="rounded-full bg-[#25D366] py-3 text-xs font-medium uppercase tracking-[0.2em] text-white" href={waLink("Hi Sky Saloon!")} target="_blank" rel="noopener">WhatsApp {site.phone}</a>
                 <a className="rounded-full border-2 border-plum py-3 text-xs uppercase tracking-[0.2em] hover:bg-plum hover:text-white" href={`tel:${site.phoneRaw}`}>Call {site.phone}</a>
                 <a className="break-all text-plum/80 underline" href={`mailto:${site.email}`}>{site.email}</a>
-                <a className="text-plum/80 underline" href={site.instagram} target="_blank" rel="noopener">Instagram {site.instagramHandle}</a>
-                <a className="text-plum/80 underline" href={site.tiktok} target="_blank" rel="noopener">TikTok {site.tiktokHandle}</a>
-                <a className="text-plum/80 underline" href={site.facebook} target="_blank" rel="noopener">Facebook {site.facebookName}</a>
               </div>
+              <div className="mt-4"><Social /></div>
             </div>
             <Link href="/book" className="rounded-full bg-gradient-to-r from-hot to-bubble py-4 text-center text-xs font-medium uppercase tracking-[0.3em] text-white shadow-lg transition hover:scale-105">Book now</Link>
           </div>

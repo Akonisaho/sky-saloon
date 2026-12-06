@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fullAddress, mapLink, site, waLink } from "@/lib/site";
 import { Sparkle } from "./Art";
+import Social from "./Social";
 
 export default function Footer() {
   return (
@@ -29,10 +30,8 @@ export default function Footer() {
             {site.hours.map((h) => <li key={h.days} className="text-blush/80">{h.days}: {h.time}</li>)}
             <li><a className="hover:text-white" href={waLink("Hi Sky Saloon!")}>WhatsApp {site.phone}</a></li>
             <li><a className="hover:text-white" href={`mailto:${site.email}`}>{site.email}</a></li>
-            <li><a className="hover:text-white" href={site.instagram} rel="noopener">Instagram {site.instagramHandle}</a></li>
-            <li><a className="hover:text-white" href={site.tiktok} target="_blank" rel="noopener">TikTok {site.tiktokHandle}</a></li>
-            <li><a className="hover:text-white" href={site.facebook} target="_blank" rel="noopener">Facebook {site.facebookName}</a></li>
           </ul>
+          <div className="mt-5"><Social tone="dark" /></div>
         </div>
       </div>
       <p className="border-t border-white/10 py-5 text-center text-xs tracking-widest text-blush/50">
