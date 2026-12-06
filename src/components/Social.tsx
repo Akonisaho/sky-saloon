@@ -13,8 +13,8 @@ const TikTok = () => (
 );
 
 const links = [
-  { name: "Instagram", handle: "@" + site.instagramHandle, href: site.instagram, Icon: Instagram },
-  { name: "TikTok", handle: "@" + site.tiktokHandle, href: site.tiktok, Icon: TikTok },
+  { name: "Instagram", handle: site.instagramHandle, href: site.instagram, Icon: Instagram },
+  { name: "TikTok", handle: site.tiktokHandle, href: site.tiktok, Icon: TikTok },
   { name: "Facebook", handle: site.facebookName, href: site.facebook, Icon: Facebook },
 ];
 

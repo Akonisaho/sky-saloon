@@ -77,7 +77,7 @@ const layout = (title: string, body: string, preheader = "") => `<!doctype html>
   <tr><td align="center" style="padding:18px 10px 0;font-size:12px;line-height:1.7;color:#8a6a80">
     ${esc(fullAddress)}<br>
     <a href="${esc(waLink("Hi Sky Saloon! "))}" style="color:#c2185b;text-decoration:none">WhatsApp ${esc(site.phone)}</a> &middot;
-    <a href="${esc(site.instagram)}" style="color:#c2185b;text-decoration:none">@${esc(site.instagramHandle)}</a><br>
+    <a href="${esc(site.instagram)}" style="color:#c2185b;text-decoration:none">${esc(site.instagramHandle)}</a><br>
     <span style="color:#b79aac">Mon&ndash;Sat 09:00&ndash;17:00</span>
   </td></tr>
 </table></td></tr></table></body></html>`;
