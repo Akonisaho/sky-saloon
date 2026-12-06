@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { fullAddress, mapLink, site, waLink } from "@/lib/site";
 import { Sparkle } from "./Art";
-import Social from "./Social";
+import { SocialLink } from "./Social";
 
 export default function Footer() {
   return (
     <footer className="bg-glam relative overflow-hidden text-blush">
       <Sparkle className="twinkle absolute right-10 top-10 h-8 w-8 text-bubble" />
       <div className="mx-auto grid max-w-7xl gap-10 px-6 py-16 md:grid-cols-3">
-        <div>
+        <div className="flex flex-col">
           <p className="font-script text-6xl text-white">Sky</p>
           <p className="mt-1 text-xs uppercase tracking-[0.4em] text-bubble">{site.tagline}</p>
           <p className="mt-5 max-w-xs text-sm leading-relaxed">Luxury nails, hand-crafted in {site.city}. Every set is a one-of-one.</p>
+          <div className="mt-auto pt-8"><SocialLink name="Instagram" tone="dark" /></div>
         </div>
-        <div>
+        <div className="flex flex-col">
           <p className="text-xs uppercase tracking-[0.3em] text-bubble">Explore</p>
           <ul className="mt-4 space-y-2 text-sm">
             <li><Link href="/services" className="hover:text-white">Services &amp; prices</Link></li>
@@ -22,8 +23,9 @@ export default function Footer() {
             <li><Link href="/contact" className="hover:text-white">Contact &amp; map</Link></li>
             <li><Link href="/book" className="hover:text-white">Book an appointment</Link></li>
           </ul>
+          <div className="mt-auto pt-8"><SocialLink name="TikTok" tone="dark" /></div>
         </div>
-        <div>
+        <div className="flex flex-col">
           <p className="text-xs uppercase tracking-[0.3em] text-bubble">Visit</p>
           <ul className="mt-4 space-y-2 text-sm">
             <li><a className="hover:text-white" href={mapLink} target="_blank" rel="noopener">{fullAddress}</a></li>
@@ -31,7 +33,7 @@ export default function Footer() {
             <li><a className="hover:text-white" href={waLink("Hi Sky Saloon!")}>WhatsApp {site.phone}</a></li>
             <li><a className="hover:text-white" href={`mailto:${site.email}`}>{site.email}</a></li>
           </ul>
-          <div className="mt-5"><Social tone="dark" /></div>
+          <div className="mt-auto pt-8"><SocialLink name="Facebook" tone="dark" /></div>
         </div>
       </div>
       <p className="border-t border-white/10 py-5 text-center text-xs tracking-widest text-blush/50">
